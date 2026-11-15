@@ -28,6 +28,12 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
 
     const react = require('react')
+    const reactDom = require('react-dom')
+    function FloatingLayer({ children, layerRef }) {
+      const content = react.createElement('div', { ref: layerRef, style: { display: 'contents' } }, children)
+      return typeof reactDom.createPortal === 'function' && typeof document !== 'undefined' && document.body
+        ? reactDom.createPortal(content, document.body) : content
+    }
     const UI_FONT = 'var(--dsw-font-family, "Segoe UI", "Microsoft YaHei", sans-serif)'
     const CODE_FONT = 'var(--ds-font-family-code, Consolas, "Microsoft YaHei", monospace)'
     const ACCENT = 'var(--dsw-alias-state-business-primary, #4d6bfe)'
@@ -2256,6 +2262,7 @@ window.__ModuleLoader__.load({
       // 依赖数组里带 open：只在打开期间挂监听，关闭时立刻摘掉，不给文档留常驻监听。
       const containerRef = react.useRef(null)
       const triggerRef = react.useRef(null)
+      const dialogLayerRef = react.useRef(null)
       const menuRef = react.useRef(null)
       /**
        * 一级面板自己的 ref。
@@ -2283,7 +2290,7 @@ window.__ModuleLoader__.load({
           return undefined
         }
         const measure = () => {
-          const node = containerRef.current
+          const node = triggerRef.current
           if (node === null) return
           const rect = node.getBoundingClientRect()
           const width = Math.min(420, window.innerWidth - 24)
@@ -2312,7 +2319,11 @@ window.__ModuleLoader__.load({
         // 窗口尺寸变化或滚动都会让徽章移动，菜单要跟着走。
         window.addEventListener('resize', measure)
         window.addEventListener('scroll', measure, true)
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
+        if (triggerRef.current) observer?.observe(triggerRef.current)
+        if (containerRef.current) observer?.observe(containerRef.current)
         return () => {
+          observer?.disconnect()
           window.removeEventListener('resize', measure)
           window.removeEventListener('scroll', measure, true)
         }
@@ -2329,7 +2340,8 @@ window.__ModuleLoader__.load({
 
         const onPointerDown = (event) => {
           const node = containerRef.current
-          const insidePanel = node !== null && node.contains(event.target)
+          if (dialogLayerRef.current?.contains?.(event.target)) return
+          const insidePanel = (node !== null && node.contains(event.target)) || sourcePanelRef.current?.contains?.(event.target)
           const insideContext = menuRef.current !== null && menuRef.current.contains(event.target)
           // 二级菜单（分支行 / 标签行 / 面板分组）渲染在容器内部但用 fixed 定位，因此对它们
           // 要豁免"点面板内部"那条收菜单的路径——否则点菜单项会在 click 之前先把菜单关掉。
@@ -2855,7 +2867,7 @@ window.__ModuleLoader__.load({
         ),
 
         open
-          ? react.createElement(SourcePanel, {
+          ? react.createElement(FloatingLayer, null, react.createElement(SourcePanel, {
               t,
               status,
               visible,
@@ -2928,11 +2940,11 @@ window.__ModuleLoader__.load({
                */
               panelMenu,
               onTogglePanelMenu: togglePanelMenu,
-            })
+            }))
           : null,
 
-        // 右键菜单与对话框都渲染在容器**内部**（虽然定位是 fixed），这样"点击面板内部
-        // 不关面板"的既有判定天然把它们算作内部，不需要再加一层例外。
+        // 浮层挂到 body，避免输入区的 transform/contain 改变 fixed 坐标系。
+        // 文档监听按面板、子菜单和对话框各自的 ref 判断内部点击。
         //
         // 两者都用**三元的 null 占位**，而不是用 `cond ? x : null` 把它们从 children
         // 里整个去掉：去掉会让后面的兄弟节点前移一位，而 React 按位置协调，于是对话框
@@ -2943,7 +2955,7 @@ window.__ModuleLoader__.load({
         // **两道闸门**：除了 menu/dialog 本身，还必须 `open === true`。这是"孤儿二级菜单"
         // 的最后一道结构性防线——面板已经不渲染了，任何残留的 menu state 都不该再画出来。
         react.createElement(
-          'div',
+          FloatingLayer,
           { key: 'context-menu-slot', style: { display: 'contents' } },
           open === true && menu !== null
             ? react.createElement(BranchContextMenu, {
@@ -2987,8 +2999,8 @@ window.__ModuleLoader__.load({
         ),
 
         react.createElement(
-          'div',
-          { key: 'dialog-slot', style: { display: 'contents' } },
+          FloatingLayer,
+          { key: 'dialog-slot', layerRef: dialogLayerRef },
           open === true && dialog !== null
             ? react.createElement(ActionDialog, {
                 // **按对话框类型给 key**，强制换一个实例。
@@ -3560,6 +3572,7 @@ window.__ModuleLoader__.load({
             top: anchor?.top,
             bottom: anchor === undefined ? 'clamp(72px, 12vh, 140px)' : anchor.bottom,
             left: anchor === undefined ? 'clamp(12px, 3vw, 40px)' : `${anchor.left}px`,
+            visibility: anchor === undefined ? 'hidden' : 'visible',
             zIndex: 9999,
             display: 'flex',
             flexDirection: 'column',

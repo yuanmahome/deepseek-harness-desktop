@@ -96,6 +96,7 @@ async function run() {
       return true;
     })()`, Boolean, 'create fixture session')
     await until(`document.querySelectorAll('[data-review-turn-chip]').length`, n => n === 1, 'one review chip')
+    await window.webContents.executeJavaScript(`(() => { const button=[...document.querySelectorAll('button')].find(b=>['继续','Continue'].includes(b.textContent.trim())); button?.click(); })()`)
     const screenshotDir = join(root, 'release', 'plugins')
     for (const [width, height] of [[1536, 960], [800, 700], [420, 780]]) {
       window.setSize(width, height)
@@ -120,6 +121,43 @@ async function run() {
       const image = await window.webContents.capturePage()
       writeFileSync(join(screenshotDir, `composer-${names.join('-')}-${width}.png`), image.toPNG())
       console.log(`PASS real Harness composer ${names.join(' + ')} ${width}px: chip ${Math.round(geometry.chip.width)}px, row ${Math.round(geometry.row.width)}px`)
+      if (names.includes('gitbar')) {
+        // A transformed/clipped composer reproduces the old fixed-coordinate bug.
+        await window.webContents.executeJavaScript(`(() => {
+          const row=document.querySelector('[data-desktop-context-bar]'); row.style.transform='translateX(20px)'; row.style.contain='paint';
+          document.querySelector('[data-desktop-branch-trigger]').click();
+        })()`)
+        await until(`(() => { const panel=document.querySelector('[data-desktop-branch-menu]'); return panel && getComputedStyle(panel).visibility==='visible'; })()`, Boolean, 'visible anchored menu')
+        const position = await window.webContents.executeJavaScript(`(() => {
+          const trigger=document.querySelector('[data-desktop-branch-trigger]').getBoundingClientRect();
+          const panel=document.querySelector('[data-desktop-branch-menu]'); const rect=panel.getBoundingClientRect();
+          return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,expected:Math.max(12,Math.min(trigger.left,innerWidth-rect.width-12)),
+            gap:Math.min(Math.abs(trigger.top-rect.bottom-8),Math.abs(rect.top-trigger.bottom-8)),viewport:innerWidth,
+            portal:!document.querySelector('[data-desktop-branch]').contains(panel)};
+        })()`)
+        assert.ok(Math.abs(position.left-position.expected)<2, JSON.stringify(position))
+        assert.ok(position.gap<2, JSON.stringify(position))
+        assert.ok(position.left>=11 && position.right<=position.viewport-11, JSON.stringify(position))
+        assert.ok(position.portal)
+        await window.webContents.executeJavaScript(`document.querySelector('[data-desktop-branch-menu] input').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`)
+        assert.equal(await window.webContents.executeJavaScript(`!!document.querySelector('[data-desktop-branch-menu]')`), true)
+        writeFileSync(join(screenshotDir, `branch-menu-${width}.png`), (await window.webContents.capturePage()).toPNG())
+        if (width === 1536) {
+          await window.webContents.executeJavaScript(`document.querySelector('[data-desktop-sc-section-menu="branches"]').click()`)
+          await until(`!!document.querySelector('[data-desktop-sc-groupmenu]')`, Boolean, 'portaled submenu opens')
+          await window.webContents.executeJavaScript(`(() => { const item=document.querySelector('[data-desktop-sc-menuitem="new"]'); item.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); item.click(); })()`)
+          await until(`!!document.querySelector('[data-desktop-sc-dialog="create"]')`, Boolean, 'portaled create dialog opens')
+          await window.webContents.executeJavaScript(`document.querySelector('[data-desktop-sc-dialog] input').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`)
+          assert.equal(await window.webContents.executeJavaScript(`!!document.querySelector('[data-desktop-sc-dialog]')`), true)
+          await window.webContents.executeJavaScript(`document.querySelector('[data-desktop-sc-dialog] button').click()`)
+          await until(`!document.querySelector('[data-desktop-sc-dialog]')`, Boolean, 'dialog cancel retains primary menu')
+          assert.equal(await window.webContents.executeJavaScript(`!!document.querySelector('[data-desktop-branch-menu]')`), true)
+        }
+        await window.webContents.executeJavaScript(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));`)
+        await until(`!document.querySelector('[data-desktop-branch-menu]')`, Boolean, 'Escape closes anchored menu')
+        await window.webContents.executeJavaScript(`(() => { const row=document.querySelector('[data-desktop-context-bar]'); row.style.transform=''; row.style.contain=''; })()`)
+        console.log(`PASS real Harness branch menu ${width}px: anchored to button outside transformed/clipped composer, inside click and Escape`)
+      }
     }
     assert.ok(!errors.some(error => /slots|INACTIVE_EFFECT|TypeError|ReferenceError/u.test(error)), errors.join('\n'))
     window.destroy()
