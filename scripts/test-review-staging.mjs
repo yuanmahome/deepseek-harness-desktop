@@ -1145,12 +1145,12 @@ console.log('=== 12. AI 一键补充提交信息（item 9）===')
   checkTrue('   给出非阻塞说明', viewText().includes('aiCommitFilled'))
   check('   发送当前界面语言', body?.locale, 'zh-CN')
   check('   默认不覆盖应用默认模型', body?.modelSelection, undefined)
-  check('   模型选择器默认跟随默认模型', find('data-staging-ai-model')?.props.value, '')
-  find('data-staging-ai-model').props.onChange({ target: { value: JSON.stringify(['other-provider', 'chosen-model']) } })
-  await settle()
+  check('   提交栏不再显示模型选择器', find('data-staging-ai-model'), null)
+  check('   提交栏不再显示模型列表重试按钮', find('data-staging-ai-model-retry'), null)
+  check('   不再读取模型列表', requests.some(r => r.route === 'commit-models'), false)
   document.documentElement.lang = 'en-US'
   await click(find('data-staging-ai'))
-  check('   手选模型传到生成请求', JSON.stringify(aiRequest()?.body?.modelSelection), JSON.stringify({ provider: 'other-provider', model: 'chosen-model' }))
+  check('   再次生成仍跟随应用默认模型', aiRequest()?.body?.modelSelection, undefined)
   check('   切换语言后生成立即使用新语言', aiRequest()?.body?.locale, 'en-US')
   document.documentElement.lang = 'zh-CN'
 

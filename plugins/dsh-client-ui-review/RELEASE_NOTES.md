@@ -1,4 +1,10 @@
-# v1.1.3
+# v1.1.4
+
+- Remove the commit model dropdown and model-list retry button from the commit action bar.
+- AI draft follows the application's current default model and keeps UI-language-aware commit messages.
+- The commit panel no longer fetches model catalogs.
+
+## Previous: v1.1.3
 
 - Generate both the commit subject description and body in the current UI language, taking precedence over English code comments and repository history.
 - Add a provider-grouped model selector next to AI draft. Default follows the application's current default model; explicit selection only affects commit message generation.
