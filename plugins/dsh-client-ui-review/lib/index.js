@@ -2807,7 +2807,7 @@ function createReviewHandler(ctx, turnHistory) {
           readDiff: (path, untracked) => readWorkspaceFileDiff(cwd, revision, path, untracked),
         })
         try {
-          const result = await onCommitMessage(commitContext)
+          const result = await onCommitMessage({ ...commitContext, locale: payload.locale, modelSelection: payload.modelSelection })
           sendJson(response, 200, {
             isRepo: true,
             ...scopeFields(context, scope),
@@ -2824,7 +2824,7 @@ function createReviewHandler(ctx, turnHistory) {
         } catch (error) {
           const code = typeof error?.code === 'string' ? error.code : 'aiFailed'
           // 能力缺失是 501（"宿主没这个能力"），调用失败是 502（"有这个能力但这次没成"）。
-          const status = code === 'aiUnavailable' ? 501 : 502
+          const status = code === 'aiInvalidModel' ? 400 : code === 'aiUnavailable' ? 501 : 502
           sendJson(response, status, {
             error: String(error?.message ?? error).slice(0, 300),
             code,
@@ -3452,6 +3452,12 @@ function createReviewHandler(ctx, turnHistory) {
  * @param ctx - host 侧 cordis 上下文。
  */
 export function apply(ctx) {
+  const commitModels = createCommitMessageGenerator(ctx)
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${ROUTE_PREFIX}/commit-models`, handler: async (request, response) => {
+    if (request.method !== 'GET') { response.setHeader('allow', 'GET'); sendJson(response, 405, { error: 'method not allowed' }); return }
+    try { sendJson(response, 200, await commitModels.modelCatalog()) }
+    catch { sendJson(response, 503, { error: 'model catalog unavailable', code: 'aiModelsUnavailable' }) }
+  } }), 'review: commit models')
   const turnHistory = createTurnHistory(ctx, {
     capture: snapshot,
     pin: (cwd, ref, revision) => git(['update-ref', ref, revision], cwd),

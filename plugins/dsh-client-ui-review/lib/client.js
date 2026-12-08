@@ -1313,6 +1313,13 @@ window.__ModuleLoader__.load({
       aiCommit: '✨ AI 补充',
       aiCommitBusy: '✨ 生成中…',
       aiCommitHint: '根据已勾选的文件生成提交信息',
+      aiModelLabel: '提交信息生成模型',
+      aiModelDefault: '默认模型',
+      aiModelLoading: '正在读取模型…',
+      aiModelFailed: '模型列表读取失败，仍可使用默认模型',
+      aiModelRetry: '重试模型列表',
+      aiModelPartial: '部分提供方暂时不可用',
+      aiModelUnavailable: '所选模型已不可用，请重新选择模型。',
       aiCommitNoFiles: '先勾选要提交的文件。',
       aiCommitFilled: '已按勾选的文件填入提交信息（可以直接改）。',
       aiCommitTruncated: 'AI 输出达到长度上限，已保留生成的提交信息。',
@@ -1827,6 +1834,13 @@ window.__ModuleLoader__.load({
       aiCommit: '✨ AI draft',
       aiCommitBusy: '✨ Drafting…',
       aiCommitHint: 'Draft the message from the files you picked',
+      aiModelLabel: 'Commit message model',
+      aiModelDefault: 'Default model',
+      aiModelLoading: 'Loading models…',
+      aiModelFailed: 'Could not load models; the default is still available',
+      aiModelRetry: 'Retry model list',
+      aiModelPartial: 'Some providers are unavailable',
+      aiModelUnavailable: 'The selected model is unavailable. Please choose another model.',
       aiCommitNoFiles: 'Pick the files to commit first.',
       aiCommitFilled: 'Filled in a message from the files you picked (edit it freely).',
       aiCommitTruncated: 'The AI output hit its length limit; the generated message was kept.',
@@ -8586,6 +8600,57 @@ window.__ModuleLoader__.load({
       unmerged: 'conflictAllResolved',
     }
 
+    function CommitModelPicker({ t, selection, onChange, busy }) {
+      const [catalog, setCatalog] = react.useState(null)
+      const [loading, setLoading] = react.useState(false)
+      const [failed, setFailed] = react.useState(false)
+      const active = react.useRef(true)
+      const pending = react.useRef(false)
+      const load = async () => {
+        if (pending.current) return
+        pending.current = true
+        setLoading(true)
+        try {
+          const response = await fetch(`${API}/commit-models`, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) })
+          if (!response.ok) throw new Error('model catalog unavailable')
+          const result = await response.json()
+          if (!Array.isArray(result?.groups)) throw new Error('invalid model catalog')
+          if (active.current) { setCatalog(result); setFailed(false) }
+        } catch {
+          if (active.current) setFailed(true)
+        } finally {
+          pending.current = false
+          if (active.current) setLoading(false)
+        }
+      }
+      react.useEffect(() => { active.current = true; void load(); return () => { active.current = false } }, [])
+      const value = selection ? JSON.stringify([selection.provider, selection.model]) : ''
+      const groups = catalog?.groups ?? []
+      const known = !selection || groups.some(group => group.id === selection.provider && group.models.some(model => model.id === selection.model))
+      const defaultModel = catalog?.default
+      const defaultName = groups.find(group => group.id === defaultModel?.provider)?.models.find(model => model.id === defaultModel?.model)?.name ?? defaultModel?.model
+      return react.createElement(react.Fragment, null,
+        react.createElement('select', {
+          'data-staging-ai-model': '', 'aria-label': t('aiModelLabel'), title: t('aiModelLabel'), value, disabled: busy,
+          onFocus: () => void load(),
+          onChange: event => {
+            if (event.target.value === '') { onChange(undefined); return }
+            for (const group of groups) for (const model of group.models) {
+              if (JSON.stringify([group.id, model.id]) === event.target.value) onChange({ provider: group.id, model: model.id })
+            }
+          },
+          style: { maxWidth: '240px', minWidth: 0, padding: '4px 6px', border: `1px solid ${BORDER}`, borderRadius: '6px', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', font: 'inherit' },
+        },
+        react.createElement('option', { value: '' }, `${t('aiModelDefault')}${defaultName ? ` · ${defaultName}` : ''}`),
+        !known ? react.createElement('option', { value, disabled: true }, `${selection.provider} / ${selection.model}`) : null,
+        ...groups.map(group => react.createElement('optgroup', { key: group.id, label: group.name ?? group.id },
+          ...group.models.map(model => react.createElement('option', { key: model.id, value: JSON.stringify([group.id, model.id]) }, model.name ?? model.id)))),
+        loading ? react.createElement('option', { disabled: true }, t('aiModelLoading')) : null,
+        failed ? react.createElement('option', { disabled: true }, t('aiModelFailed')) : null,
+        catalog?.failures?.length ? react.createElement('option', { disabled: true }, t('aiModelPartial')) : null),
+        failed ? react.createElement('button', { type: 'button', 'data-staging-ai-model-retry': '', onClick: () => void load(), disabled: loading || busy }, t('aiModelRetry')) : null)
+    }
+
     function StagingSection(props) {
       const { t, workspace, snapshot } = props
       /**
@@ -8712,6 +8777,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = react.useState('')
       /** 「AI 补充」正在生成。生成期间按钮必须禁用 + 显示 loading（防连点）。 */
       const [aiBusy, setAiBusy] = react.useState(false)
+      const [aiModel, setAiModel] = react.useState(undefined)
       /** 「AI 补充」的说明/失败提示（**非阻塞**：不改动输入框里的文本）。 */
       const [aiNotice, setAiNotice] = react.useState('')
       /**
@@ -9616,6 +9682,8 @@ window.__ModuleLoader__.load({
           })
           const result = await call('commit-message', {
             workspace: mine,
+            locale: document.documentElement?.lang || 'en',
+            ...(aiModel ? { modelSelection: aiModel } : {}),
             files: payloadFiles,
             branch: snapshot?.branch ?? '',
             ...(typeof props.revision === 'string' && props.revision !== '' ? { revision: props.revision } : {}),
@@ -9650,7 +9718,7 @@ window.__ModuleLoader__.load({
           //
           // `aiOutputLimit`（模型把输出预算全花在推理上、一个字都没留下）单独给一句本语言的
           // 短句：host 不知道界面语言，而 `finish=max-tokens` 这种内部原因绝不该端给用户。
-          setAiNotice(code === 'aiOutputLimit' ? t('aiCommitOutputLimit') : t('aiCommitFailed', { detail }))
+          setAiNotice(code === 'aiInvalidModel' ? t('aiModelUnavailable') : code === 'aiOutputLimit' ? t('aiCommitOutputLimit') : t('aiCommitFailed', { detail }))
         } finally {
           if (aiToken.current === mineToken) {
             aiInFlight.current = false
@@ -11086,6 +11154,7 @@ window.__ModuleLoader__.load({
               },
               amend ? t('amendAndPush') : t('commitAndPush'),
             ),
+            react.createElement(CommitModelPicker, { t, selection: aiModel, onChange: setAiModel, busy: aiBusy }),
             // 「AI 补充」：按**已勾选的文件**生成一条提交信息。
             //
             // 位置在提交按钮旁边，因为它的产出正是提交按钮要的输入。生成期间禁用 + loading，
@@ -17217,6 +17286,7 @@ window.__ModuleLoader__.load({
     // 直接断言比隔着界面点更可靠。
     exports.__stagingClassifyForTest = classifyEntry
     exports.__stagingSectionForTest = StagingSection
+    exports.__commitModelPickerForTest = CommitModelPicker
     // 差异视图的模型与视图：并排对齐是纯函数，直接对着它断言（context / added / deleted /
     // modified / 多个 hunk 五种情况）比隔着界面数 DOM 可靠得多；`ReviewDiffViewer` 则用来
     // 验证工具条（模式切换、改动导航）与并排 DOM 契约。

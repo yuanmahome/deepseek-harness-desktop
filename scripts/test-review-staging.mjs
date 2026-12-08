@@ -115,6 +115,7 @@ function collectHostNodes(node, key, queued) {
 // ---- 假 DOM ----------------------------------------------------------------------
 const domListeners = new Map()
 globalThis.document = {
+  documentElement: { lang: 'zh-CN' },
   head: { appendChild() {} },
   body: { dataset: {} },
   addEventListener(type, handler) {
@@ -359,6 +360,10 @@ const fetchBase = async (url, init) => {
   const route = target.slice(target.indexOf('/dsh-desktop/review/') + '/dsh-desktop/review/'.length).split('?')[0]
   const body = init?.body === undefined ? undefined : JSON.parse(init.body)
   requests.push({ route, body, url: target })
+  if (route === 'commit-models') return { ok: true, json: async () => ({
+    default: { provider: 'default-provider', model: 'default-model' }, failures: [],
+    groups: [{ id: 'other-provider', name: 'Other provider', models: [{ id: 'chosen-model', name: 'Chosen model' }] }],
+  }) }
   // 本插件的 `call` 是**只发 POST** 的辅助函数，读接口也走 POST —— 因此"是不是写操作"
   // 必须按**路由**判断，不能按 method 判断。早先按 method 判断，于是读 status 也被当成
   // 写操作，返回了 `{ isRepo: true }`（没有 tracked/untracked），面板于是显示"工作区干净"，
@@ -1138,6 +1143,16 @@ console.log('=== 12. AI 一键补充提交信息（item 9）===')
   check('   带上状态与增删行数', JSON.stringify(body?.files?.find((f) => f.path === 'both.txt')), JSON.stringify({ path: 'both.txt', status: 'M', added: 3, removed: 3 }))
   check('   填入输入框', textarea()?.props?.value, aiResponse.message)
   checkTrue('   给出非阻塞说明', viewText().includes('aiCommitFilled'))
+  check('   发送当前界面语言', body?.locale, 'zh-CN')
+  check('   默认不覆盖应用默认模型', body?.modelSelection, undefined)
+  check('   模型选择器默认跟随默认模型', find('data-staging-ai-model')?.props.value, '')
+  find('data-staging-ai-model').props.onChange({ target: { value: JSON.stringify(['other-provider', 'chosen-model']) } })
+  await settle()
+  document.documentElement.lang = 'en-US'
+  await click(find('data-staging-ai'))
+  check('   手选模型传到生成请求', JSON.stringify(aiRequest()?.body?.modelSelection), JSON.stringify({ provider: 'other-provider', model: 'chosen-model' }))
+  check('   切换语言后生成立即使用新语言', aiRequest()?.body?.locale, 'en-US')
+  document.documentElement.lang = 'zh-CN'
 
   // 生成中：按钮禁用 + loading 文案（防连点）。
   await mount()
@@ -1364,12 +1379,13 @@ console.log('=== 13. 未跟踪双模式：少量逐行 / 大量只给摘要 +「
   await toggleCheck(find('data-untracked-pick', firstFile))
   check('   勾选计数为 1', find('data-untracked-count')?.props?.['data-untracked-count'], 1)
   const beforeAdd = posts.length
+  const beforeUntrackedReload = requests.filter((r) => r.route === 'untracked').length
   await click(find('data-untracked-add'))
   check('   发出 stage', posts[posts.length - 1]?.route, 'stage')
   check('   只带勾选的那一个路径', JSON.stringify(posts[posts.length - 1]?.body?.paths), JSON.stringify([firstFile]))
   check('   加入成功后清空勾选', find('data-untracked-count')?.props?.['data-untracked-count'], 0)
   check('   加入后弹窗仍在（就地刷新）', find('data-untracked-browse') !== null, 'true')
-  check('   且重取了根层', requests.filter((r) => r.route === 'untracked').length > beforeAdd, 'true')
+  check('   且重取了根层', requests.filter((r) => r.route === 'untracked').length > beforeUntrackedReload, 'true')
   // 全选 → 加入 git 时**不把几千条路径发回去**，而是让 host 用完整清单。
   await click(find('data-untracked-all'))
   check('   全选后显示总数', textOf(find('data-untracked-count')).includes('untrackedBrowseAll'), 'true')

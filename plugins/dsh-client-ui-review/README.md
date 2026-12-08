@@ -1,5 +1,7 @@
 # dsh-client-ui-review
 
+AI 提交信息按当前界面语言生成标题描述和正文，保留 Conventional Commit 类型及代码标识符。生成按钮旁可选择已配置的模型；初始“默认模型”在每次生成时读取应用的默认配置，自选模型仅影响提交信息生成。
+
 代码差异的“统一 / 并排”选择保存在当前 dsh profile 的 `ui-review/view-preferences.json`，Changes、Log 和本轮审查共用。关闭界面、重启桌面端或服务端口变化后仍可恢复，并迁移当前浏览器已有的选择。
 
 “本轮修改”按 dsh 的实际任务轮次记录，审查顶部可切换最近一轮及历史轮次。结束后的快照为只读，后续编辑不会混入旧轮次；历史存入 profile 的 `ui-review/turns/`，Git 私有引用 `refs/dsh-review/` 保留快照对象。开始记录前的旧轮次没有文件快照，无法补回历史差异。
@@ -18,17 +20,17 @@
 
 已在 **@deepseek-ai/dsh 0.2.0-rc.1** 的官方 `web` profile 验证。需要 Node.js 22+、Git 和官方插件管理命令所使用的 pnpm；当前版本不提供 TUI 界面。
 
-在本目录执行 `npm pack` 得到 `dsh-client-ui-review-1.1.2.tgz`，也可以使用仓库根目录 `npm run pack:plugins` 生成的安装包。然后用安装包的绝对路径安装：
+在本目录执行 `npm pack` 得到 `dsh-client-ui-review-1.1.3.tgz`，也可以使用仓库根目录 `npm run pack:plugins` 生成的安装包。然后用安装包的绝对路径安装：
 
 ```bash
-dsh plugin --profile web add "/absolute/path/dsh-client-ui-review-1.1.2.tgz"
+dsh plugin --profile web add "/absolute/path/dsh-client-ui-review-1.1.3.tgz"
 dsh web
 ```
 
 Windows 示例：
 
 ```powershell
-dsh plugin --profile web add "E:\code\deepseek-harness-desktop\release\plugins\dsh-client-ui-review-1.1.2.tgz"
+dsh plugin --profile web add "E:\code\deepseek-harness-desktop\release\plugins\dsh-client-ui-review-1.1.3.tgz"
 dsh web
 ```
 
@@ -41,7 +43,7 @@ dsh plugin --profile web remove dsh-client-ui-review
 独立仓库：[dsh-client-ui-review](https://github.com/pucj0/dsh-client-ui-review)。从 [GitHub Releases](https://github.com/pucj0/dsh-client-ui-review/releases) 下载 tgz，或直接使用固定版本的 Release 地址安装：
 
 ```bash
-dsh plugin --profile web add https://github.com/pucj0/dsh-client-ui-review/releases/download/v1.1.2/dsh-client-ui-review-1.1.2.tgz
+dsh plugin --profile web add https://github.com/pucj0/dsh-client-ui-review/releases/download/v1.1.3/dsh-client-ui-review-1.1.3.tgz
 ```
 
 尚未发布到 npm registry。此目录本身可复制为独立仓库，保留 `lib/`、`package.json`、`cordis.patch.yml`、`README.md` 和 `LICENSE` 即可，不需要构建 Desktop。

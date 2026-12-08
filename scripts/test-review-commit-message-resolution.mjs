@@ -34,6 +34,9 @@ try {
     profileContext: { installAnchor: anchor },
     agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
     llm: {
+      listProviders: () => [{ id: 'test-provider', name: 'Test provider' }],
+      listModels: async () => [{ id: 'test-model', provider: 'test-provider', name: 'Test model' }],
+      resolveModelInfo: async () => ({}),
       async *stream(options) {
         requests.push(options)
         yield { type: 'text-delta', index: 0, text: 'fix: resolve runtime dependencies\n\n- Reuse the active Runtime' }
@@ -42,6 +45,9 @@ try {
     },
   }
   const generator = createCommitMessageGenerator({ get: name => services[name] })
+  const catalog = await generator.modelCatalog()
+  assert.equal(catalog.groups[0].models[0].id, 'test-model')
+  assert.deepEqual(catalog.default, { provider: 'test-provider', model: 'test-model' })
   const context = { branch: 'main', files: [], total: 0 }
   for (let i = 0; i < 2; i += 1) {
     const result = await generator.generateCommitMessage(context)

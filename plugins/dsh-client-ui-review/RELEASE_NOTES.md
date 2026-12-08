@@ -1,4 +1,11 @@
-# v1.1.2
+# v1.1.3
+
+- Generate both the commit subject description and body in the current UI language, taking precedence over English code comments and repository history.
+- Add a provider-grouped model selector next to AI draft. Default follows the application's current default model; explicit selection only affects commit message generation.
+- Reuse the official model catalog and credentials, validate selected models before generation, and show unavailable-model feedback without silently falling back.
+- Verify Chinese/English switching, current default settings, explicit model routing, invalid selections and real Electron model selection.
+
+## Previous: v1.1.2
 
 - Save Unified / Side-by-Side diff mode in the local dsh profile, shared by Changes, Log and turn review.
 - Restore the choice after desktop restart even when the local server port changes; migrate the previous browser preference when available.
